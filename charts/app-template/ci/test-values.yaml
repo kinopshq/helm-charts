@@ -1,0 +1,16 @@
+controller:
+  containers:
+    main:
+      image:
+        repository: ghcr.io/stefanprodan/podinfo
+        tag: "6.7.1"
+      probes:
+        readiness:
+          enabled: true
+          type: HTTP
+          path: /readyz
+service:
+  main:
+    ports:
+      http:
+        port: 9898

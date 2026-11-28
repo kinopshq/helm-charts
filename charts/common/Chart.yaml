@@ -1,0 +1,10 @@
+---
+apiVersion: v2
+name: common
+description: Function library for Helm charts
+type: library
+version: 0.1.0
+kubeVersion: ">=1.28.0-0"
+home: https://github.com/kinopshq/helm-charts/tree/main/charts/common
+sources:
+  - https://github.com/kinopshq/helm-charts

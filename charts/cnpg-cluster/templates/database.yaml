@@ -1,0 +1,157 @@
+{{- $clusterName := .Values.cluster.clusterName | default (printf "%s-cluster" .Release.Name) }}
+{{- range .Values.database.list }}
+{{- $autoGen := $.Values.database.autoGeneratePassword }}
+{{- if hasKey . "autoGeneratePassword" }}
+  {{- $autoGen = .autoGeneratePassword }}
+{{- end }}
+{{- $databaseReclaimPolicy := $.Values.database.databaseReclaimPolicy }}
+{{- if hasKey . "databaseReclaimPolicy" }}
+  {{- $databaseReclaimPolicy = .databaseReclaimPolicy }}
+{{- end }}
+{{- $secretName := default .name .secretName }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: {{ printf "%s-%s-%s" (.name | replace "_" "-") $.Release.Name "cluster" }}
+spec:
+  databaseReclaimPolicy: {{ $databaseReclaimPolicy | default "retain" }}
+  name: {{ .name }}
+  owner: {{ .owner }}
+  ensure: {{ .ensure | default "present" }}
+  cluster:
+    name: {{ $clusterName }}
+{{- if .extensions }}
+  extensions: {{- toYaml .extensions | nindent 4 }}
+{{- end }}
+{{- if .schemas }}
+  schemas: {{- toYaml .schemas | nindent 4 }}
+{{- end }}
+---
+
+{{- if and .logicalReplication .logicalReplication.publication (default false .logicalReplication.publication.enabled) }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Publication
+metadata:
+  name: {{ .name }}-publisher
+spec:
+  cluster:
+    name: {{ $clusterName }}
+  dbname: {{ .name  }}
+  name: {{ .name }}_publisher
+  publicationReclaimPolicy: delete
+  {{- if not .logicalReplication.publication.target }}
+  {{- fail "target must be defined when enabling publication logical replication" -}}
+  {{- end }}
+  target:
+    {{- toYaml .logicalReplication.publication.target | nindent 4 }}
+---
+{{- end }}
+
+{{- if and .logicalReplication .logicalReplication.subscription (default false .logicalReplication.subscription.enabled) }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Subscription
+metadata:
+  name: {{ .name }}-subscription
+spec:
+  cluster:
+    name: {{ $clusterName }}
+  dbname: {{ .name }}
+  name: {{ .name }}_subscription
+  {{- if not .logicalReplication.subscription.externalClusterName }}
+  {{- fail "externalClusterName must be defined when enabling subscription logical replication" -}}
+  {{- end }}
+  externalClusterName: {{ .logicalReplication.subscription.externalClusterName }}
+  publicationName: {{ .name }}_publisher
+  subscriptionReclaimPolicy: delete
+---
+{{- end }}
+
+{{- if $autoGen }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $secretName }}
+spec:
+  refreshInterval: {{ $.Values.database.refreshPasswordInterval | default "0s" }}
+  target:
+    template:
+      type: Opaque
+      metadata:
+        labels:
+          cnpg.io/reload: "true"
+      data:
+        username: {{ .owner }}
+        password: '{{`{{ .password }}`}}'
+        DB_HOST: {{ $clusterName }}-rw
+        DB_HOST_RO: {{ $clusterName }}-r
+        DB_DATABASE: {{ .name }}
+        DB_CONNECTION_URI: 'postgres://{{ .owner }}:{{`{{ .password }}`}}@{{ $clusterName }}-rw:5432/{{ .name }}'
+        DB_CONNECTION_URI_RO: 'postgres://{{ .owner }}:{{`{{ .password }}`}}@{{ $clusterName }}-r:5432/{{ .name }}'
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: ClusterGenerator
+          name: "password-cluster-generator"
+---
+{{- end }}
+
+{{- if and .recovery (eq .recovery.enabled true) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: {{ .name }}-
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      imagePullSecrets:
+      {{- range $.Values.cluster.imagePullSecrets }}
+        - name: {{ .name }}
+      {{- end }}
+      containers:
+        - name: pgcopydb
+          image: {{ .recovery.imageName | default "ghcr.io/cloudnative-pg/postgresql:16.2-16" }}
+          envFrom:
+            - secretRef:
+                name: {{ $secretName }}
+          env:
+            - name: DB_SOURCE_HOST
+              value: {{ .recovery.dbSourceHost | quote }}
+            - name: DB_SOURCE_PORT
+              value: {{ .recovery.dbSourcePort | default "5432" | quote }}
+            - name: TABLE_JOBS
+              value: {{ .recovery.tableJobs | default "48" | quote }}
+            - name: INDEX_JOBS
+              value: {{ .recovery.indexJobs | default "16" | quote }}
+            - name: DB_USERNAME_LEGACY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .recovery.dbSourceSecretName }}
+                  key: DB_USERNAME
+            - name: DB_PASSWORD_LEGACY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .recovery.dbSourceSecretName }}
+                  key: DB_PASSWORD
+            - name: DB_DATABASE_LEGACY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .recovery.dbSourceSecretName }}
+                  key: DB_DATABASE
+          command: [ "sh", "-c" ]
+          args:
+            - |
+              export PGCOPYDB_TARGET_PGURI="postgres://$DB_USERNAME:$password@{{ $clusterName }}-rw:5432/$DB_DATABASE"
+              export PGCOPYDB_SOURCE_PGURI="postgres://$DB_USERNAME_LEGACY:$DB_PASSWORD_LEGACY@$DB_SOURCE_HOST:$DB_SOURCE_PORT/$DB_DATABASE_LEGACY"
+              pgcopydb clone --table-jobs $TABLE_JOBS --index-jobs $INDEX_JOBS \
+                --dir /var/lib/postgresql/$DB_DATABASE-backup \
+                --no-role-passwords --no-owner --no-acl --no-comments --skip-extensions --skip-ext-comments --drop-if-exists
+
+---
+{{ end }}
+{{- end }}

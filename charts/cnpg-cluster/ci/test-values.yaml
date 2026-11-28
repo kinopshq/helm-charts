@@ -1,0 +1,14 @@
+# chart-testing (kind): needs the CloudNativePG operator, External Secrets
+# and the ClusterGenerator "password-cluster-generator" (see .github/ci/).
+cluster:
+  instances: 1
+  storage:
+    storageClass: standard
+    size: 1Gi
+  walStorage:
+    storageClass: standard
+    size: 1Gi
+database:
+  list:
+    - name: app
+      owner: app

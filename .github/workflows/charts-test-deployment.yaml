@@ -111,7 +111,7 @@ jobs:
         run: echo "list=$(echo "$CHARTS" | jq -r 'join(",")')" >> "$GITHUB_OUTPUT"
 
       - name: Lint
-        run: ct lint --config ct.yaml --charts ${{ steps.charts.outputs.list }}
+        run: ct lint --config ct.yaml --all  # includes the common library
 
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:

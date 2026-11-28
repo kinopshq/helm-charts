@@ -65,13 +65,13 @@ jobs:
         run: ct lint --config ct.yaml ${{ steps.changed.outputs.args }}
 
       - name: Install kubeconform
-        if: steps.changed.outputs.run == true
+        if: steps.changed.outputs.run == 'true'
         run: |
           curl -fsSL "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
             | sudo tar -xz -C /usr/local/bin kubeconform
 
       - name: Template + kubeconform
-        if: steps.changed.outputs.run == true
+        if: steps.changed.outputs.run == 'true'
         run: bash .github/ci/kubeconform.sh
 
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2

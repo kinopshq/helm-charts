@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "helm",
+  "include-v-in-tag": false,
+  "separate-pull-requests": false,
+  "packages": {
+    "charts/app-template": { "component": "app-template" },
+    "charts/cnpg-cluster": { "component": "cnpg-cluster" },
+    "charts/common": { "component": "common" }
+  }
+}

@@ -1,0 +1,12 @@
+cluster:
+  instances: 1
+  storage:
+    storageClass: standard
+    size: 1Gi
+  walStorage:
+    storageClass: standard
+    size: 1Gi
+database:
+  list:
+    - name: app
+      owner: app

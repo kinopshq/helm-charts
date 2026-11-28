@@ -1,0 +1,8 @@
+apiVersion: v2
+name: cnpg-cluster
+description: A PostgreSQL cluster managed by the CloudNativePG operator
+type: application
+version: 0.1.0
+home: https://github.com/kinopshq/helm-charts/tree/main/charts/cnpg-cluster
+sources:
+  - https://github.com/kinopshq/helm-charts

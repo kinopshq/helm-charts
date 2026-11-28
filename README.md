@@ -37,7 +37,7 @@ cnpg-cluster needs the CloudNativePG operator and External Secrets with the `pas
 
 One PR per change, conventional commits (`feat(cnpg-cluster): ...`, `fix(app-template): ...`).
 
-CI lints and installs the changed charts on kind.
+CI lints the changed charts, renders them with `helm template` and validates them with kubeconform.
 
 On merge, release-please opens a release PR. Merging it publishes the chart.
 

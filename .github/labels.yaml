@@ -16,7 +16,7 @@
   description: README.md, charts/*/README.md
 - name: ci
   color: "1d3557"
-  description: .github/, ct.yaml
+  description: .github/
 
 # Renovate
 - name: renovate

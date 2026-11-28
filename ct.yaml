@@ -1,8 +1,0 @@
-# chart-testing: https://github.com/helm/chart-testing
-target-branch: main
-chart-dirs:
-  - charts
-validate-maintainers: false
-# Versions are bumped by release-please, not in PRs.
-check-version-increment: false
-helm-extra-args: --timeout 600s

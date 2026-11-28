@@ -13,4 +13,4 @@ docs:
       - any-glob-to-any-file: ["README.md", "charts/*/README.md"]
 ci:
   - changed-files:
-      - any-glob-to-any-file: [".github/**", "ct.yaml"]
+      - any-glob-to-any-file: [".github/**"]

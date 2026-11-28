@@ -1,0 +1,16 @@
+---
+app-template:
+  - changed-files:
+      - any-glob-to-any-file: "charts/app-template/**"
+cnpg-cluster:
+  - changed-files:
+      - any-glob-to-any-file: "charts/cnpg-cluster/**"
+common:
+  - changed-files:
+      - any-glob-to-any-file: "charts/common/**"
+docs:
+  - changed-files:
+      - any-glob-to-any-file: ["README.md", "charts/*/README.md"]
+ci:
+  - changed-files:
+      - any-glob-to-any-file: [".github/**", "ct.yaml"]

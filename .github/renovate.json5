@@ -1,0 +1,45 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:recommended',
+    'helpers:pinGitHubActionDigests',
+    ':semanticCommits',
+  ],
+  // deps: commits show up in the chart changelog
+  semanticCommitType: 'deps',
+  timezone: 'Europe/Paris',
+  schedule: ['before 6am'],
+  dependencyDashboard: { enabled: true },
+  labels: ['renovate'],
+  platformAutomerge: true,
+  customManagers: [
+    {
+      // Versions pinned in workflows:  # renovate: datasource=... depName=...
+      customType: 'regex',
+      managerFilePatterns: ['/^\\.github/workflows/.+\\.ya?ml$/'],
+      matchStrings: [
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)( registryUrl=(?<registryUrl>\\S+))?\\s*\\n\\s*[A-Za-z0-9_-]+\\s*[:=]\\s*["\']?v?(?<currentValue>[^"\'\\s]+)["\']?',
+      ],
+    },
+  ],
+  packageRules: [
+    {
+      description: 'Chart images: one PR per chart',
+      matchFileNames: ['charts/**'],
+      groupName: '{{parentDir}}',
+    },
+    {
+      description: 'Major updates: always reviewed by a human',
+      matchUpdateTypes: ['major'],
+      addLabels: ['major'],
+      automerge: false,
+    },
+    {
+      description: 'CI tooling: minor/patch automerge once CI is green',
+      matchFileNames: ['.github/**'],
+      matchUpdateTypes: ['minor', 'patch', 'digest', 'pinDigest'],
+      groupName: 'ci',
+      automerge: true,
+    },
+  ],
+}

@@ -1,0 +1,41 @@
+---
+# Charts
+- name: app-template
+  color: "6a4c93"
+  description: charts/app-template
+- name: cnpg-cluster
+  color: "336791"
+  description: charts/cnpg-cluster
+- name: common
+  color: "9b59b6"
+  description: charts/common
+
+# Areas
+- name: docs
+  color: "0075ca"
+  description: README.md, charts/*/README.md
+- name: ci
+  color: "1d3557"
+  description: .github/, ct.yaml
+
+# Renovate
+- name: renovate
+  color: "308bea"
+  description: Dependency update
+- name: major
+  color: "b60205"
+  description: Major version bump
+
+# Release
+- name: "autorelease: pending"
+  color: "0096c7"
+- name: "autorelease: tagged"
+  color: "2a9d8f"
+
+# Issues
+- name: bug
+  color: "d73a4a"
+- name: enhancement
+  color: "a2eeef"
+- name: question
+  color: "d876e3"

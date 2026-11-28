@@ -1,0 +1,81 @@
+---
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  packages: write
+
+env:
+  # renovate: datasource=github-releases depName=helm/helm
+  HELM_VERSION: "v3.19.0"
+  REGISTRY: oci://ghcr.io/${{ github.repository_owner }}/charts
+
+jobs:
+  # Every chart version that is not in the registry yet is pushed there
+  # (release PR merged, or first version of a new chart).
+  publish:
+    name: Publish charts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Push missing versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          for dir in charts/*/; do
+            name=$(yq '.name' "$dir/Chart.yaml")
+            version=$(yq '.version' "$dir/Chart.yaml")
+            if helm show chart "$REGISTRY/$name" --version "$version" >/dev/null 2>&1; then
+              echo "$name $version: already published"
+              continue
+            fi
+            helm dependency build "$dir"
+            helm package "$dir" -d dist
+            helm push "dist/$name-$version.tgz" "$REGISTRY"
+            # First version of a chart: release-please starts from this release.
+            if ! gh release list --limit 200 --json tagName -q '.[].tagName' | grep -q "^$name-"; then
+              gh release create "$name-$version" --target "$GITHUB_SHA" --title "$name $version" \
+                --notes "helm install $name $REGISTRY/$name --version $version"
+            fi
+          done
+
+  release-please:
+    needs: publish
+    runs-on: ubuntu-latest
+    env:
+      HAS_APP: ${{ secrets.BOT_APP_ID != '' }}
+    steps:
+      # Optional GitHub App (secrets BOT_APP_ID + BOT_APP_PRIV_KEY): the release PR
+      # then triggers CI. Without it, the default token is used and CI does not run on it.
+      - name: Generate app token
+        if: env.HAS_APP == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIV_KEY }}
+
+      # One release PR per change set, one GitHub release per chart (<chart>-<version>).
+      # Merging it bumps Chart.yaml: the publish job then pushes the new version.
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+          config-file: .github/release-please-config.json
+          manifest-file: .github/.release-please-manifest.json

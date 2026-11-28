@@ -1,0 +1,71 @@
+---
+name: "Charts: Test deployment"
+
+on:
+  pull_request:
+    paths:
+      - "charts/**"
+
+permissions:
+  contents: read
+
+env:
+  # renovate: datasource=github-releases depName=yannh/kubeconform
+  KUBECONFORM_VERSION: "0.7.0"
+
+jobs:
+  get-modified-charts:
+    runs-on: ubuntu-latest
+    outputs:
+      modified_charts: ${{ steps.get_modified_charts.outputs.modified_charts }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Get list of modified Helm charts
+        id: get_modified_charts
+        run: |
+          charts=$(git diff --name-only origin/${{ github.base_ref }} ${{ github.sha }} | grep -E "^charts/" | cut -d/ -f1-2 | sort -u)
+          # common is a library chart: test the charts that use it instead
+          if echo "$charts" | grep -qx charts/common; then charts=$(ls -d charts/*/ | sed "s#/\$##"); fi
+          charts=$(for c in $charts; do [ "$(yq e .type "$c/Chart.yaml")" = library ] || echo "$c"; done)
+          echo "$charts"
+          echo "modified_charts=$(echo "$charts" | jq -R -s -c "split(\"\\n\") | map(select(. != \"\"))")" >> "$GITHUB_OUTPUT"
+
+  dry-run-deployment:
+    needs: get-modified-charts
+    if: needs.get-modified-charts.outputs.modified_charts != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        k8s:
+          - 1.33.0
+        charts: ${{ fromJSON(needs.get-modified-charts.outputs.modified_charts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Helm
+        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5
+
+      - name: Install kubeconform
+        run: |
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin kubeconform
+
+      - name: Dry-run modified Helm Charts
+        run: |
+          set -o pipefail
+          chart=${{ matrix.charts }}
+          echo -e "\033[0;32mProcessing chart $(basename $chart) for kubernetes v${{ matrix.k8s }}\033[0m"
+          helm dependency build $chart
+          # ci/test-values.yaml: the values ct install uses (app-template has no default image)
+          values=""; [ -f $chart/ci/test-values.yaml ] && values="-f $chart/ci/test-values.yaml"
+          helm template --dry-run $(basename $chart) $chart $values | kubeconform \
+            -kubernetes-version ${{ matrix.k8s }} \
+            -exit-on-error \
+            -verbose \
+            -output json \
+            -schema-location default \
+            -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
